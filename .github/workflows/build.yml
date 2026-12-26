@@ -1,0 +1,133 @@
+name: Build APK
+on: [workflow_dispatch, push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: 【entity-android¦canonical_name=Android】-actions/setup-【entity-android¦canonical_name=Android】@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: {gradle-version: '8.7'}
+      - name: Create 【entity-Android¦canonical_name=Android】 project
+        run: |
+          mkdir -p app/src/main/java/com/family/tracker
+          cat > settings.gradle <<'EOF'
+          rootProject.name="FamilyTracker"
+          include ":app"
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+            id "com.【entity-android¦canonical_name=Android】.application" version "8.5.2" apply false
+            id "org.jetbrains.kotlin.【entity-android¦canonical_name=Android】" version "2.0.20" apply false
+          }
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id "com.【entity-android¦canonical_name=Android】.application"; id "org.jetbrains.kotlin.【entity-android¦canonical_name=Android】" }
+          【entity-android¦canonical_name=Android】 { namespace "com.family.tracker"; compileSdk 34
+            defaultConfig { applicationId "com.family.tracker"; minSdk 26; targetSdk 34; versionCode 1; versionName "1.0" } }
+          dependencies {
+            implementation "androidx.appcompat:appcompat:1.7.0"
+            implementation "androidx.core:core-ktx:1.13.1"
+            implementation "com.google.【entity-android¦canonical_name=Android】.gms:play-services-location:21.3.0"
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:【entity-android¦canonical_name=Android】="http://schemas.android.com/apk/res/android">
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.ACCESS_FINE_LOCATION"/>
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.ACCESS_COARSE_LOCATION"/>
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.ACCESS_BACKGROUND_LOCATION"/>
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.FOREGROUND_SERVICE"/>
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.FOREGROUND_SERVICE_LOCATION"/>
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.POST_NOTIFICATIONS"/>
+            <uses-permission 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.permission.INTERNET"/>
+            <application 【entity-android¦canonical_name=Android】:label="متابعة العائلة">
+              <activity 【entity-android¦canonical_name=Android】:name=".MainActivity" 【entity-android¦canonical_name=Android】:exported="true">
+                <intent-filter><action 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.intent.action.MAIN"/>
+                <category 【entity-android¦canonical_name=Android】:name="【entity-android¦canonical_name=Android】.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <service 【entity-android¦canonical_name=Android】:name=".LocationService" 【entity-android¦canonical_name=Android】:foregroundServiceType="location" 【entity-android¦canonical_name=Android】:exported="false"/>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/family/tracker/MainActivity.kt <<'EOF'
+          package com.family.tracker
+          import 【entity-android¦canonical_name=Android】.Manifest
+          import 【entity-android¦canonical_name=Android】.content.Intent
+          import 【entity-android¦canonical_name=Android】.content.pm.PackageManager
+          import 【entity-android¦canonical_name=Android】.os.Build
+          import 【entity-android¦canonical_name=Android】.os.Bundle
+          import 【entity-android¦canonical_name=Android】.widget.*
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.core.app.ActivityCompat
+          import androidx.core.content.ContextCompat
+          class MainActivity : AppCompatActivity() {
+            override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              val layout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48,48,48,48) }
+              val nameInput = EditText(this).apply { hint = "اكتب اسمك" }
+              val startBtn = Button(this).apply { text = "ابدأ مشاركة موقعي" }
+              val stopBtn = Button(this).apply { text = "وقف المشاركة" }
+              val note = TextView(this).apply { text = "وافق على الموقع واختار: السماح طوال الوقت. بعدها اقفل التطبيق عادي والمشاركة هتفضل شغالة." }
+              layout.addView(TextView(this).apply { text = "متابعة العائلة"; textSize = 28f })
+              layout.addView(nameInput); layout.addView(startBtn); layout.addView(stopBtn); layout.addView(note)
+              setContentView(layout)
+              startBtn.setOnClickListener {
+                val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
+                ActivityCompat.requestPermissions(this, perms.toTypedArray(), 1)
+                if (Build.VERSION.SDK_INT >= 29 && ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED)
+                  ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 2)
+                val i = Intent(this, LocationService::class.java).putExtra("name", nameInput.text.toString().ifBlank { "فرد من العائلة" })
+                ContextCompat.startForegroundService(this, i)
+                Toast.makeText(this, "المشاركة اشتغلت، اقفل التطبيق عادي", Toast.LENGTH_LONG).show()
+              }
+              stopBtn.setOnClickListener { stopService(Intent(this, LocationService::class.java)) }
+            }
+          }
+          EOF
+          cat > app/src/main/java/com/family/tracker/LocationService.kt <<'EOF'
+          package com.family.tracker
+          import android.app.*
+          import android.content.Intent
+          import android.location.Location
+          import android.os.*
+          import androidx.core.app.NotificationCompat
+          import com.google.android.gms.location.*
+          import org.json.JSONObject
+          import java.net.HttpURLConnection
+          import java.net.URL
+          import kotlin.concurrent.thread
+          class LocationService : Service() {
+            private lateinit var client: FusedLocationProviderClient
+            private var name = "فرد من العائلة"
+            private val callback = object : LocationCallback() {
+              override fun onLocationResult(result: LocationResult) { result.lastLocation?.let { send(it) } }
+            }
+            override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+              name = intent?.getStringExtra("name") ?: name
+              val channel = NotificationChannel("loc", "مشاركة الموقع", NotificationManager.IMPORTANCE_LOW)
+              getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+              val notif = NotificationCompat.Builder(this, "loc")
+                .setContentTitle("مشاركة موقع العائلة شغالة")
+                .setContentText("موقعك بيتبعت للعائلة حتى والتطبيق مقفول")
+                .setSmallIcon(android.R.drawable.ic_menu_mylocation).setOngoing(true).build()
+              startForeground(1, notif)
+              client = LocationServices.getFusedLocationProviderClient(this)
+              val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 15000)
+                .setMinUpdateIntervalMillis(5000).build()
+              try { client.requestLocationUpdates(req, callback, Looper.getMainLooper()) } catch (e: SecurityException) {}
+              return START_STICKY
+            }
+            private fun send(loc: Location) {
+              thread {
+                try {
+                  val bm = getSystemService(BATTERY_SERVICE) as BatteryManager
+                  val body = JSONObject().put("name", name).put("lat", loc.latitude)
+                    .put("lng", loc.longitude).put("speed", loc.speed)
+                    .put("battery", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)).toString()
+                  val conn = URL("https://family-tracker-production-b41dabe4.up.railway.app/location").openConnection() as HttpURLConnection
+                  conn.requestMethod = "POST"; conn.doOutput = true
+                  conn.setRequestProperty("Content-Type", "application/json")
